@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.yanntalhouarne.cert-lens",
+  "name": "CertLens",
+  "version": "1.0.0",
+  "author": "Yann Talhouarne",
+  "license": "MIT",
+  "description": "TLS/SSL certificate expiry, SANs, and SHA-256 fingerprint-change monitor for Omarchy using pure Python stdlib",
+  "homepage": "https://github.com/yanntalhouarne/omarchy-cert-lens",
+  "repository": "https://github.com/yanntalhouarne/omarchy-cert-lens",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "CertLens",
+    "description": "Track TLS certificate expiry countdowns, Subject Alternative Names, TLS versions, and unexpected SHA-256 fingerprint changes for any host or port you add",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "settings": {
+    "defaults": {
+      "barDisplay": "icon",
+      "refreshIntervalMin": 30,
+      "warnDays": 21,
+      "critDays": 7
+    },
+    "schema": [
+      {
+        "key": "barDisplay",
+        "type": "enum",
+        "label": "Bar indicator style",
+        "description": "Choose between a compact status-tinted shield icon or a detailed pill showing shortest certificate expiry or alerts.",
+        "defaultValue": "icon",
+        "options": [
+          { "value": "icon", "label": "Compact icon only (tinted by expiry/fingerprint status)" },
+          { "value": "pill", "label": "Detailed pill (show min days left or alerts)" }
+        ]
+      },
+      {
+        "key": "refreshIntervalMin",
+        "type": "integer",
+        "label": "Background check interval (minutes)",
+        "description": "How often CertLens re-checks your monitored TLS endpoints (only contacts hosts you explicitly added).",
+        "defaultValue": 30,
+        "min": 5,
+        "max": 360
+      },
+      {
+        "key": "warnDays",
+        "type": "integer",
+        "label": "Expiry warning threshold (days)",
+        "description": "Highlight certificates expiring within this many days.",
+        "defaultValue": 21,
+        "min": 3,
+        "max": 90
+      },
+      {
+        "key": "critDays",
+        "type": "integer",
+        "label": "Critical expiry threshold (days)",
+        "description": "Mark certificates expiring within this many days as urgent.",
+        "defaultValue": 7,
+        "min": 1,
+        "max": 30
+      }
+    ]
+  }
+}
