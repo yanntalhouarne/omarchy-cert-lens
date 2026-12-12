@@ -106,6 +106,7 @@ class CertHelperTests(unittest.TestCase):
                 self.assertEqual(ep["issuer"], "certlens.test")
                 self.assertIn("certlens.test", ep["sans"])
                 self.assertIn("127.0.0.1", ep["sans"])
+                self.assertEqual(ep["keyInfo"], "RSA 2048")
                 self.assertGreaterEqual(ep["daysLeft"], 40)
                 self.assertTrue(ep["pinned"])
                 self.assertFalse(ep["fingerprintChanged"])
@@ -117,6 +118,13 @@ class CertHelperTests(unittest.TestCase):
                 self.assertTrue(mismatch["fingerprintChanged"])
                 self.assertEqual(mismatch["status"], "changed")
                 self.assertTrue(mismatch["isCritical"])
+
+                # 3. On-demand ~/.ssh/config hostname suggestion reader
+                ssh_cfg = os.path.join(td, "ssh_config")
+                Path(ssh_cfg).write_text("Host nas\n  HostName truenas.local\nHost loc\n  HostName 127.0.0.1\n", encoding="utf-8")
+                sug = ch.cmd_suggest_ssh(ssh_cfg)
+                self.assertTrue(sug["ok"])
+                self.assertEqual(sug["hosts"], ["truenas.local"])
             finally:
                 stop_evt.set()
                 srv.close()

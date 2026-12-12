@@ -20,11 +20,14 @@ BarWidget {
   readonly property int refreshIntervalMin: Math.max(5, Math.min(360, Math.round(Number(setting("refreshIntervalMin", 30)) || 30)))
   readonly property int warnDays: Math.max(3, Math.min(90, Math.round(Number(setting("warnDays", 21)) || 21)))
   readonly property int critDays: Math.max(1, Math.min(30, Math.round(Number(setting("critDays", 7)) || 7)))
+  readonly property bool desktopNotifications: setting("desktopNotifications", false) === true
 
   property var endpointsList: []
   property var alertsList: []
+  property var sshSuggestions: []
   property var summaryInfo: ({ total: 0, alertCount: 0, criticalCount: 0, changedCount: 0, expiredCount: 0, expiringCount: 0, unverifiedCount: 0, errorCount: 0, minDaysLeft: -1 })
   property var inspectResult: null
+  property string lastNotifySignature: ""
 
   property bool loadingCheck: false
   property bool mutating: false
@@ -86,6 +89,21 @@ BarWidget {
     root.alertsList = d.alerts || []
     if (d.summary) root.summaryInfo = d.summary
     root.lastError = ""
+    if (root.desktopNotifications && !root.demoMode && d.summary) {
+      var chg = Number(d.summary.changedCount) || 0
+      var exp = Number(d.summary.expiredCount) || 0
+      var crit = Number(d.summary.criticalCount) || 0
+      var sig = chg > 0 ? ("chg:" + chg) : (exp > 0 ? ("exp:" + exp) : (crit > 0 ? ("crit:" + crit) : ""))
+      if (sig && sig !== root.lastNotifySignature) {
+        root.lastNotifySignature = sig
+        var body = chg > 0
+          ? strings.t("notify.changed").arg(chg)
+          : strings.t("notify.expiring").arg(Math.max(exp, crit))
+        Quickshell.execDetached(["notify-send", "--app-name=CertLens", "--", strings.t("plugin.name"), Model.truncateText(body, 140)])
+      } else if (!sig) {
+        root.lastNotifySignature = ""
+      }
+    }
   }
 
   function open(tab) {
@@ -173,6 +191,13 @@ BarWidget {
     inspectWatchdog.restart()
   }
 
+  function suggestSshHosts() {
+    if (demoMode || sshProc.running) return
+    sshProc.buf = ""
+    sshProc.command = ["python3", "-B", helperPath, "suggest-ssh"]
+    sshProc.running = true
+  }
+
   function copyFingerprint(fp) {
     var s = String(fp || "").trim()
     if (!s) return
@@ -202,6 +227,7 @@ BarWidget {
     if (checkProc.running) checkProc.running = false
     if (mutProc.running) { mutProc.payload = ""; mutProc.stdinEnabled = false; mutProc.running = false }
     if (inspectProc.running) { inspectProc.payload = ""; inspectProc.stdinEnabled = false; inspectProc.running = false }
+    if (sshProc.running) sshProc.running = false
     if (wlCopyProc.running) { wlCopyProc.payload = ""; wlCopyProc.stdinEnabled = false; wlCopyProc.running = false }
   }
 
@@ -341,6 +367,19 @@ BarWidget {
   }
 
   Process {
+    id: sshProc
+    property string buf: ""
+    stdout: SplitParser { onRead: function(line) { sshProc.buf += line } }
+    onExited: function() {
+      if (!sshProc.buf) return
+      try {
+        var d = JSON.parse(sshProc.buf)
+        if (d && d.ok) root.sshSuggestions = d.hosts || []
+      } catch (e) {}
+    }
+  }
+
+  Process {
     id: wlCopyProc
     property string payload: ""
     onStarted: {
@@ -469,6 +508,7 @@ BarWidget {
       barDisplayMode: root.barDisplayMode
       endpointsList: root.effectiveEndpoints
       alertsList: root.effectiveAlerts
+      sshSuggestions: root.sshSuggestions
       summaryInfo: root.effectiveSummary
       inspectResult: root.effectiveInspect
       loadingCheck: root.loadingCheck
@@ -486,6 +526,7 @@ BarWidget {
       onRemoveRequested: function(eid) { root.removeEndpoint(eid) }
       onPinRequested: function(eid, sha) { root.pinEndpoint(eid, sha) }
       onInspectRequested: function(spec) { root.inspectHost(spec) }
+      onSuggestSshRequested: root.suggestSshHosts()
       onCopyFpRequested: function(fp) { root.copyFingerprint(fp) }
     }
   }

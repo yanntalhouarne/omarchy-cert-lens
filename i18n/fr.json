@@ -52,5 +52,8 @@
   "toast.removed": "%1 retiré",
   "toast.pinned": "SHA-256 épinglé pour %1",
   "toast.copied": "Empreinte SHA-256 copiée",
+  "action.sshHosts": "SSH",
+  "notify.changed": "%1 certificat(s) TLS ont changé d'empreinte SHA-256 de manière inattendue !",
+  "notify.expiring": "%1 certificat(s) TLS expiré(s) ou bientôt expiré(s)",
   "error.requestFailed": "Échec de la vérification TLS."
 }

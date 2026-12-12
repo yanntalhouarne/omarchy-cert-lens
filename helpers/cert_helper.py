@@ -43,6 +43,15 @@ SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 OID_CN = b"\x55\x04\x03"
 OID_O = b"\x55\x04\x0a"
 OID_SAN = b"\x55\x1d\x11"
+OID_RSA = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01"
+OID_EC = b"\x2a\x86\x48\xce\x3d\x02\x01"
+OID_ED25519 = b"\x2b\x65\x70"
+OID_ED448 = b"\x2b\x65\x71"
+EC_CURVES = {
+    b"\x2a\x86\x48\xce\x3d\x03\x01\x07": "P-256",
+    b"\x2b\x81\x04\x00\x22": "P-384",
+    b"\x2b\x81\x04\x00\x23": "P-521",
+}
 
 
 def clean_text(raw: Any, max_len: int = 120) -> str:
@@ -190,13 +199,50 @@ def _der_parse_time(tag: int, raw: bytes) -> int:
     return 0
 
 
+def _der_parse_spki(spki_bytes: bytes) -> str:
+    """Extract human-readable public key algorithm & size (e.g. 'RSA 2048', 'ECDSA P-256', 'Ed25519')."""
+    try:
+        parts = _der_iter(spki_bytes)
+        if len(parts) < 2 or parts[0][0] != 0x30 or parts[1][0] != 0x03:
+            return ""
+        alg_parts = _der_iter(parts[0][1])
+        if not alg_parts or alg_parts[0][0] != 0x06:
+            return ""
+        alg_oid = alg_parts[0][1]
+        if alg_oid == OID_ED25519:
+            return "Ed25519"
+        if alg_oid == OID_ED448:
+            return "Ed448"
+        if alg_oid == OID_EC:
+            if len(alg_parts) >= 2 and alg_parts[1][0] == 0x06:
+                curve = EC_CURVES.get(alg_parts[1][1], "EC")
+                return f"ECDSA {curve}"
+            return "ECDSA"
+        if alg_oid == OID_RSA:
+            bit_str = parts[1][1]
+            if len(bit_str) > 2:
+                rsa_tag, rsa_val, _ = _der_read_tlv(bit_str[1:], 0)
+                if rsa_tag == 0x30:
+                    mod_tag, mod_val, _ = _der_read_tlv(rsa_val, 0)
+                    if mod_tag == 0x02:
+                        mod_clean = mod_val.lstrip(b"\x00")
+                        bits = len(mod_clean) * 8
+                        if bits > 0:
+                            return f"RSA {bits}"
+            return "RSA"
+    except ValueError:
+        pass
+    return ""
+
+
 def parse_x509_der(der: bytes) -> dict[str, Any]:
-    """Extract subject, issuer, notBefore/notAfter epoch timestamps, and SANs from DER X.509."""
+    """Extract subject, issuer, notBefore/notAfter epoch timestamps, public key info, and SANs from DER X.509."""
     out: dict[str, Any] = {
         "subject": "",
         "issuer": "",
         "notBeforeEpoch": 0,
         "notAfterEpoch": 0,
+        "keyInfo": "",
         "sans": [],
     }
     try:
@@ -210,7 +256,7 @@ def parse_x509_der(der: bytes) -> dict[str, Any]:
         idx = 0
         if idx < len(fields) and fields[idx][0] == 0xA0:  # optional [0] version
             idx += 1
-        # serialNumber (idx), signature (idx+1), issuer (idx+2), validity (idx+3), subject (idx+4)
+        # serialNumber (idx), signature (idx+1), issuer (idx+2), validity (idx+3), subject (idx+4), spki (idx+5)
         if len(fields) < idx + 5:
             return out
         out["issuer"] = _der_parse_name(fields[idx + 2][1])
@@ -219,6 +265,8 @@ def parse_x509_der(der: bytes) -> dict[str, Any]:
             out["notBeforeEpoch"] = _der_parse_time(val_parts[0][0], val_parts[0][1])
             out["notAfterEpoch"] = _der_parse_time(val_parts[1][0], val_parts[1][1])
         out["subject"] = _der_parse_name(fields[idx + 4][1])
+        if len(fields) > idx + 5 and fields[idx + 5][0] == 0x30:
+            out["keyInfo"] = _der_parse_spki(fields[idx + 5][1])
 
         # Look for [3] EXPLICIT extensions
         sans: list[str] = []
@@ -473,6 +521,7 @@ def probe_endpoint(
         "notAfterEpoch": not_after,
         "notAfterIso": not_after_iso,
         "daysLeft": days_left,
+        "keyInfo": info.get("keyInfo") or "",
         "sans": info.get("sans") or [],
         "protocol": proto,
         "cipher": cipher_name,
@@ -622,6 +671,52 @@ def cmd_inspect(spec: str, warn_days: int = 21, crit_days: int = 7) -> dict[str,
     return {"ok": True, "result": probed}
 
 
+def cmd_suggest_ssh(ssh_config_path: str | None = None) -> dict[str, Any]:
+    """Read hostnames from ~/.ssh/config on explicit user click (never auto-probed)."""
+    cpath = ssh_config_path or os.path.join(os.path.expanduser("~"), ".ssh", "config")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    hosts: list[str] = []
+    seen: set[str] = set()
+    try:
+        fd = os.open(cpath, flags)
+    except OSError:
+        return {"ok": True, "hosts": []}
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            return {"ok": True, "hosts": []}
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            part = os.read(fd, 8192)
+            if not part:
+                break
+            total += len(part)
+            if total > MAX_STORE_BYTES:
+                break
+            chunks.append(part)
+        text = b"".join(chunks).decode("utf-8", errors="replace")
+        for line in text.splitlines():
+            line = line.split("#", 1)[0].strip()
+            parts = line.split(None, 1)
+            if len(parts) == 2 and parts[0].lower() == "hostname":
+                cand = parts[1].strip().strip('"')
+                parsed = parse_endpoint_spec(cand)
+                if parsed and parsed[0] not in ("localhost", "127.0.0.1", "::1") and parsed[0] not in seen:
+                    seen.add(parsed[0])
+                    hosts.append(parsed[0])
+                    if len(hosts) >= 12:
+                        break
+    except OSError:
+        pass
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    return {"ok": True, "hosts": hosts}
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="cert_helper.py", add_help=False)
     sub = parser.add_subparsers(dest="cmd")
@@ -630,6 +725,7 @@ def main(argv: list[str]) -> int:
         p = sub.add_parser(name)
         p.add_argument("--warn-days", type=int, default=21)
         p.add_argument("--crit-days", type=int, default=7)
+    sub.add_parser("suggest-ssh")
 
     try:
         ns = parser.parse_args(argv)
@@ -657,6 +753,8 @@ def main(argv: list[str]) -> int:
         res = cmd_pin(str(payload.get("id") or ""), str(payload.get("sha256") or ""), ns.warn_days, ns.crit_days)
     elif ns.cmd == "inspect":
         res = cmd_inspect(str(payload.get("spec") or ""), ns.warn_days, ns.crit_days)
+    elif ns.cmd == "suggest-ssh":
+        res = cmd_suggest_ssh()
     else:
         res = {"ok": False, "error": "Unknown command."}
 

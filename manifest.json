@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.yanntalhouarne.cert-lens",
   "name": "CertLens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Yann Talhouarne",
   "license": "MIT",
-  "description": "TLS/SSL certificate expiry, SANs, and SHA-256 fingerprint-change monitor for Omarchy using pure Python stdlib",
+  "description": "TLS/SSL certificate expiry, SANs, key-algorithm, and SHA-256 fingerprint-change monitor for Omarchy with expandable endpoint details, opt-in desktop alerts, and pure Python stdlib DER parsing",
   "homepage": "https://github.com/yanntalhouarne/omarchy-cert-lens",
   "repository": "https://github.com/yanntalhouarne/omarchy-cert-lens",
   "kinds": [
@@ -26,7 +26,8 @@
       "barDisplay": "icon",
       "refreshIntervalMin": 30,
       "warnDays": 21,
-      "critDays": 7
+      "critDays": 7,
+      "desktopNotifications": false
     },
     "schema": [
       {
@@ -66,6 +67,13 @@
         "defaultValue": 7,
         "min": 1,
         "max": 30
+      },
+      {
+        "key": "desktopNotifications",
+        "type": "boolean",
+        "label": "Desktop alert notifications",
+        "description": "Send a desktop notification when a monitored certificate expires, reaches critDays, or changes its SHA-256 fingerprint unexpectedly.",
+        "defaultValue": false
       }
     ]
   }

@@ -52,5 +52,8 @@
   "toast.removed": "%1 を削除しました",
   "toast.pinned": "%1 の SHA-256 を固定しました",
   "toast.copied": "SHA-256 をコピーしました",
+  "action.sshHosts": "SSH",
+  "notify.changed": "%1 件の TLS 証明書の SHA-256 が予期せず変更されました！",
+  "notify.expiring": "%1 件の TLS 証明書が期限切れまたは期限間近です",
   "error.requestFailed": "TLS 証明書の確認に失敗しました。"
 }

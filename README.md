@@ -6,8 +6,8 @@ TLS/SSL certificate expiry, SANs, and SHA-256 fingerprint-change monitor for the
 
 ## Features
 
-- **Monitored TLS Endpoints (`Endpoints` tab):** Add any `host[:port]` (public domains, homelab servers, Proxmox `:8006`, TrueNAS, or custom TLS ports) to track remaining days, expiry date, issuer, TLS protocol, and leaf SHA-256 fingerprint.
-- **Automatic Fingerprint-Change Detection (`Alerts` tab):** Initial leaf SHA-256 fingerprints are pinned when added (and can be updated explicitly with **Trust New**). Unexpected certificate rotations or MITM substitutions trigger an immediate urgent alert alongside expiring or expired certificates.
+- **Monitored TLS Endpoints & Expandable Details (`Endpoints` tab, `v1.1.0`):** Add any `host[:port]` (or click **SSH** to pick hostnames from `~/.ssh/config` on demand) to track remaining days, expiry date, issuer, TLS protocol, public key algorithm/size (`RSA 2048`, `ECDSA P-256`, `Ed25519`), SANs, and full SHA-256 fingerprint directly inside expandable rows.
+- **Automatic Fingerprint-Change Detection & Opt-In Desktop Alerts (`Alerts` tab):** Initial leaf SHA-256 fingerprints are pinned when added (and can be updated explicitly with **Trust New**). Unexpected certificate rotations or MITM substitutions trigger an immediate urgent alert — plus optional `desktopNotifications` (`notify-send`).
 - **On-Demand 1-Shot Inspector (`Inspect` tab):** Inspect any `host[:port]` without adding it to your monitored list — view Subject, Issuer, Not After, TLS protocol & cipher, Subject Alternative Names (SANs), and copyable SHA-256 fingerprint, with 1-click **+ Monitor**.
 - **Selectable bar indicator:** Compact status-tinted shield icon by default, or toggle the inline `Icon` / `Pill` switcher in the header to show the shortest remaining days or alert count in the bar.
 - **7 built-in languages:** English, Danish, German, Spanish, French, Japanese, and Brazilian Portuguese.

@@ -52,5 +52,8 @@
   "toast.removed": "Removed %1",
   "toast.pinned": "Pinned SHA-256 for %1",
   "toast.copied": "Copied SHA-256 fingerprint",
+  "action.sshHosts": "SSH",
+  "notify.changed": "%1 TLS certificate(s) changed SHA-256 fingerprint unexpectedly!",
+  "notify.expiring": "%1 TLS certificate(s) expired or expiring soon",
   "error.requestFailed": "TLS certificate check failed."
 }

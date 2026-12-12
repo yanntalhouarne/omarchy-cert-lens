@@ -19,8 +19,10 @@ Item {
 
   property var endpointsList: []
   property var alertsList: []
+  property var sshSuggestions: []
   property var summaryInfo: ({ total: 0, alertCount: 0, criticalCount: 0, changedCount: 0, expiredCount: 0, expiringCount: 0, unverifiedCount: 0, errorCount: 0, minDaysLeft: -1 })
   property var inspectResult: null
+  property string expandedEndpointId: ""
 
   property bool loadingCheck: false
   property bool mutating: false
@@ -37,6 +39,7 @@ Item {
   signal removeRequested(string eid)
   signal pinRequested(string eid, string sha256)
   signal inspectRequested(string spec)
+  signal suggestSshRequested()
   signal copyFpRequested(string fp)
 
   implicitWidth: Style.space(556)
@@ -300,6 +303,16 @@ Item {
           }
         }
         Button {
+          text: strings.t("action.sshHosts")
+          fontSize: Math.max(9, Style.font.caption - 1)
+          bordered: true
+          horizontalPadding: Style.space(7)
+          verticalPadding: Style.space(3)
+          foreground: popup.muted
+          accent: popup.accent
+          onClicked: popup.suggestSshRequested()
+        }
+        Button {
           text: "+ " + strings.t("action.add")
           fontSize: Math.max(9, Style.font.caption - 1)
           bordered: true
@@ -311,6 +324,27 @@ Item {
           onClicked: {
             popup.addRequested(addInput.text.trim())
             addInput.text = ""
+          }
+        }
+      }
+
+      // On-demand ~/.ssh/config host suggestion chips (never auto-probed)
+      Flow {
+        visible: Model.toArray(popup.sshSuggestions).length > 0
+        width: parent.width
+        spacing: Style.space(4)
+        Repeater {
+          model: Model.toArray(popup.sshSuggestions).slice(0, 8)
+          delegate: Rectangle {
+            required property var modelData
+            implicitWidth: shTxt.implicitWidth + Style.space(10)
+            implicitHeight: Style.space(20)
+            radius: Style.space(3)
+            color: Qt.rgba(popup.accent.r, popup.accent.g, popup.accent.b, 0.14)
+            border.width: Style.spacing.hairline
+            border.color: Qt.rgba(popup.accent.r, popup.accent.g, popup.accent.b, 0.42)
+            PlainText { id: shTxt; anchors.centerIn: parent; text: "+ " + String(modelData); color: popup.accent; font.family: Style.font.family; font.pixelSize: Math.max(8, Style.font.caption - 2); font.bold: true }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: addInput.text = String(modelData) }
           }
         }
       }
@@ -354,6 +388,7 @@ Item {
               id: eCard
               required property var modelData
               readonly property color stCol: popup._statusColor(modelData.status)
+              readonly property bool expanded: popup.expandedEndpointId === String(modelData.id || "")
               width: epCol.width
               implicitHeight: eCol.implicitHeight + Style.space(12)
               radius: Math.max(2, popup._cardRadius() - 2)
@@ -378,11 +413,29 @@ Item {
                   spacing: Style.space(6)
 
                   PlainText {
+                    text: eCard.expanded ? "▾" : "▸"
+                    color: popup.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    MouseArea {
+                      anchors.fill: parent
+                      anchors.margins: -Style.space(4)
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: popup.expandedEndpointId = eCard.expanded ? "" : String(eCard.modelData.id || "")
+                    }
+                  }
+
+                  PlainText {
                     text: eCard.modelData.id
                     color: popup.fg
                     font.family: Style.font.family
                     font.pixelSize: Style.font.caption
                     font.bold: true
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: popup.expandedEndpointId = eCard.expanded ? "" : String(eCard.modelData.id || "")
+                    }
                   }
 
                   Rectangle {
@@ -405,7 +458,7 @@ Item {
 
                   PlainText {
                     visible: Boolean(eCard.modelData.ok && eCard.modelData.protocol)
-                    text: eCard.modelData.protocol
+                    text: eCard.modelData.protocol + (eCard.modelData.keyInfo ? " · " + eCard.modelData.keyInfo : "")
                     color: popup.muted
                     font.family: Style.font.family
                     font.pixelSize: Math.max(8, Style.font.caption - 2)
@@ -480,6 +533,43 @@ Item {
                       cursorShape: Qt.PointingHandCursor
                       onClicked: popup.copyFpRequested(eCard.modelData.fingerprint)
                     }
+                  }
+                }
+
+                // Expandable v1.1.0 Cert Details Drawer (Subject, Key Algorithm, SANs, Full SHA-256)
+                Column {
+                  visible: eCard.expanded && Boolean(eCard.modelData.ok)
+                  width: parent.width
+                  spacing: Style.space(3)
+                  topPadding: Style.space(4)
+
+                  Rectangle { width: parent.width; height: Style.spacing.hairline; color: popup.cardBorder }
+
+                  RowLayout {
+                    width: parent.width
+                    spacing: Style.space(8)
+                    PlainText { text: strings.t("inspect.subject") + ": " + (eCard.modelData.subject || ""); color: popup.fg; font.family: Style.font.family; font.pixelSize: Math.max(8, Style.font.caption - 1); Layout.fillWidth: true; elide: Text.ElideRight }
+                    PlainText { visible: Boolean(eCard.modelData.keyInfo); text: eCard.modelData.keyInfo; color: popup.accent; font.family: Style.font.family; font.pixelSize: Math.max(8, Style.font.caption - 2); font.bold: true }
+                  }
+
+                  PlainText {
+                    visible: Model.toArray(eCard.modelData.sans).length > 0
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: strings.t("inspect.sans") + ": " + Model.toArray(eCard.modelData.sans).join(", ")
+                    color: popup.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(8, Style.font.caption - 2)
+                  }
+
+                  PlainText {
+                    visible: Boolean(eCard.modelData.fingerprint)
+                    width: parent.width
+                    wrapMode: Text.WrapAnywhere
+                    text: "SHA-256: " + eCard.modelData.fingerprint
+                    color: popup.muted
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(7, Style.font.caption - 2)
                   }
                 }
               }
@@ -733,7 +823,7 @@ Item {
             }
 
             PlainText { text: strings.t("inspect.protocol"); color: popup.muted; font.family: Style.font.family; font.pixelSize: Math.max(9, Style.font.caption - 1) }
-            PlainText { Layout.fillWidth: true; elide: Text.ElideRight; text: popup.inspectResult ? (popup.inspectResult.protocol + " · " + popup.inspectResult.cipher) : ""; color: popup.fg; font.family: Style.font.family; font.pixelSize: Math.max(9, Style.font.caption - 1) }
+            PlainText { Layout.fillWidth: true; elide: Text.ElideRight; text: popup.inspectResult ? (popup.inspectResult.protocol + (popup.inspectResult.keyInfo ? " · " + popup.inspectResult.keyInfo : "") + " · " + popup.inspectResult.cipher) : ""; color: popup.fg; font.family: Style.font.family; font.pixelSize: Math.max(9, Style.font.caption - 1) }
 
             PlainText { text: strings.t("inspect.sans"); color: popup.muted; font.family: Style.font.family; font.pixelSize: Math.max(9, Style.font.caption - 1) }
             PlainText { Layout.fillWidth: true; elide: Text.ElideRight; text: (popup.inspectResult && popup.inspectResult.sans) ? Model.toArray(popup.inspectResult.sans).join(", ") : ""; color: popup.accent; font.family: Style.font.family; font.pixelSize: Math.max(8, Style.font.caption - 1) }

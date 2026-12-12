@@ -52,5 +52,8 @@
   "toast.removed": "Fjernede %1",
   "toast.pinned": "Fastgjorde SHA-256 for %1",
   "toast.copied": "SHA-256-fingeraftryk kopieret",
+  "action.sshHosts": "SSH",
+  "notify.changed": "%1 TLS-certifikat(er) ændrede SHA-256-fingeraftryk uventet!",
+  "notify.expiring": "%1 TLS-certifikat(er) udløbet eller udløber snart",
   "error.requestFailed": "TLS-certifikattjek mislykkedes."
 }
